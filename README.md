@@ -1,8 +1,8 @@
-# Official @wthek Extension – NestJS Middleware for `http-error-kit`
+# Official @wthek Extension – NestJS Exception Filter for `http-error-kit`
 
 **Seamless NestJS Error Handling with @wthek**
 
-_Built for applications powered by [http-error-kit][http-error-kit], this middleware ensures that all `http-error-kit` errors are properly formatted and returned with the correct HTTP status codes._
+_Built for applications powered by [http-error-kit][http-error-kit], this exception filter sends every `http-error-kit` error thrown in a NestJS app with its status code, headers and body, as JSON or RFC 9457 Problem Details._
 
 > 💡 What the HEK?! Need a hassle-free way to manage error responses for `http-error-kit` errors in NestJS? `@wthek/nestjs-middleware` has got you covered!
 
@@ -16,7 +16,7 @@ _Built for applications powered by [http-error-kit][http-error-kit], this middle
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/06de705481ac4f9db62a08328b4af81b)](https://app.codacy.com/gh/Skillnter/wthek-nestjs-middleware/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
 ![npms.io (final)](https://img.shields.io/npms-io/maintenance-score/%40wthek%2Fnestjs-middleware?color=brightgreen)
 ![npm](https://img.shields.io/npm/dy/%40wthek%2Fnestjs-middleware)
-![npm bundle size (version)](https://img.shields.io/bundlephobia/minzip/%40wthek%2Fnestjs-middleware/1.2.0)
+[![Bundle Size](https://img.shields.io/bundlejs/size/%40wthek%2Fnestjs-middleware)](https://bundlejs.com/?q=%40wthek%2Fnestjs-middleware)
 ![NPM Type Definitions](https://img.shields.io/npm/types/%40wthek%2Fnestjs-middleware)
 [![Socket Badge](https://socket.dev/api/badge/npm/package/@wthek/nestjs-middleware/)](https://socket.dev/npm/package/@wthek/nestjs-middleware/overview/)
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-121013?logo=github&logoColor=white)](https://skillnter.github.io/wthek-nestjs-middleware/)
@@ -28,118 +28,178 @@ _Built for applications powered by [http-error-kit][http-error-kit], this middle
 
 ## Features
 
--   **Official `http-error-kit` Extension** – The recommended middleware for NestJS apps.
--   **Dual Engine Support** – Seamlessly detects and works with both Express and Fastify-based NestJS applications.
--   **Auto-sets HTTP status codes** – Ensures the response status matches the error type.
--   **Plug-and-Play Middleware** – Just drop it in `main.ts` before starting your server!
--   **Response Guards** – Built-in protection against header/stream conflicts (`headersSent` on Express, `reply.sent` on Fastify).
--   **Configurable Logging** – Enable engine logging or provide your own custom logger callback.
--   **`handleUnknownErrors` Option** – Optionally catch non-Kit errors and return a structured 500 response.
+- **Official `http-error-kit` Extension** – The recommended error handling for NestJS apps.
+- **A real exception filter** – Kit errors thrown in controllers, services, guards, pipes and interceptors are answered with their status, headers and body.
+- **Express and Fastify** – One filter for both NestJS adapters.
+- **Problem Details** – With `KitHttpErrorConfig.useProblemDetails()`, responses are RFC 9457 Problem Details sent as `application/problem+json`.
+- **Nest's own exceptions** – `HttpException` keeps its status; with `handleUnknownErrors` it is answered in the kit's format, and `ValidationPipe` messages become validation issues.
+- **Nothing leaks** – Unknown errors become a 500 with only the status phrase.
+- **Configurable Logging** – Nest's `Logger` or your own callback.
+- **NestJS 8 to 11**, ES modules and CommonJS.
 
 ## Table of Content
 
--   [Installation](#installation)
--   [Usage](#usage)
--   [Options](#options)
--   [How It Works](#how-it-works)
--   [Why Use @wthek/nestjs-middleware?](#why-use-wtheknestjs-middleware)
--   [AI Agent Integration](#ai-agent-integration)
--   [Explore More WTHek Extensions](#explore-more-wthek-extensions)
--   [People](#people)
--   [Donations](#donations)
--   [License](#license)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Options](#options)
+- [Responses](#responses)
+- [How It Works](#how-it-works)
+- [Why Use @wthek/nestjs-middleware?](#why-use-wtheknestjs-middleware)
+- [Migrating from 1.x](#migrating-from-1x)
+- [AI Agent Integration](#ai-agent-integration)
+- [Explore More WTHek Extensions](#explore-more-wthek-extensions)
+- [People](#people)
+- [Donations](#donations)
+- [License](#license)
 
 ## Installation
 
 ```console
-npm install @wthek/nestjs-middleware
+npm install @wthek/nestjs-middleware http-error-kit
 ```
+
+> **Peer dependencies:** `@nestjs/common` and `@nestjs/core` (8 to 11), and `http-error-kit` 2.x installed next to this package, as above. Your app and this package then share one copy of the kit, including its formatter configuration.
 
 ## Usage
 
-**Add Middleware Just Before Starting the Server**
-
-To catch all errors correctly, place `KitNestJsMiddleware(app)` in `main.ts` before starting the NestJS server.
+Call `KitNestJsMiddleware(app)` in `main.ts`, before the server starts. It registers `KitNestJsExceptionFilter` as a global exception filter.
 
 ```typescript
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
-import { KitNestJsMiddleware } from '@wthek/nestjs-middleware';
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { KitNestJsMiddleware } from "@wthek/nestjs-middleware";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // Automatically detects whether Express or Fastify adapter is used
-  KitNestJsMiddleware(app);
-
-  await app.listen(process.env.PORT ?? 3000);
-}
-bootstrap();
-```
-
-**With Options**
-
-```typescript
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
-import { KitNestJsMiddleware } from '@wthek/nestjs-middleware';
-
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-
+  // Works with the Express and the Fastify adapter
   KitNestJsMiddleware(app, {
-    log: true,                // Enables underlying engine logging
-    handleUnknownErrors: true // Returns structured 500 for non-Kit errors
+    log: true, // Logs errors with Nest's Logger
+    handleUnknownErrors: true, // Answers every error in the kit's format
   });
 
   await app.listen(process.env.PORT ?? 3000);
 }
 bootstrap();
 ```
+
+```typescript
+// users.controller.ts
+import { Controller, Get, Param } from "@nestjs/common";
+import { NotFoundError } from "http-error-kit";
+
+@Controller("users")
+export class UsersController {
+  @Get(":id")
+  find(@Param("id") id: string) {
+    throw new NotFoundError("User not found", { userId: id });
+  }
+}
+```
+
+**As a provider**
+
+To register the filter in a module instead (for example so it also applies in end-to-end tests that build the app from the module), use `APP_FILTER`:
+
+```typescript
+import { Module } from "@nestjs/common";
+import { APP_FILTER, HttpAdapterHost } from "@nestjs/core";
+import { KitNestJsExceptionFilter } from "@wthek/nestjs-middleware";
+
+@Module({
+  providers: [
+    {
+      provide: APP_FILTER,
+      useFactory: (host: HttpAdapterHost) =>
+        new KitNestJsExceptionFilter(
+          { handleUnknownErrors: true },
+          host.httpAdapter,
+        ),
+      inject: [HttpAdapterHost],
+    },
+  ],
+})
+export class AppModule {}
+```
+
+With the default options, `{ provide: APP_FILTER, useClass: KitNestJsExceptionFilter }` is enough.
 
 **Custom Logger**
 
 ```typescript
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
-import { KitNestJsMiddleware } from '@wthek/nestjs-middleware';
-
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-
-  KitNestJsMiddleware(app, {
-    log: (error, req) => {
-      console.error(`[${req.method}] ${req.url}`, error);
-    }
-  });
-
-  await app.listen(process.env.PORT ?? 3000);
-}
-bootstrap();
+KitNestJsMiddleware(app, {
+  log: (error, req) => {
+    // req is an Express Request or a Fastify request
+    console.error(error);
+  },
+});
 ```
 
 ## Options
 
-| Option                | Type                                  | Default | Description                                                                                                                             |
-| --------------------- | ------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `log`                 | `boolean \| ((error, req) => void)`   | `false` | When `true`, logs via the underlying engine logger (`console.error` on Express, `request.log.error` on Fastify). When a function, uses your custom callback. |
-| `handleUnknownErrors` | `boolean`                             | `false` | When `true`, returns a structured `{ statusCode: 500, message: "Internal Server Error" }` for non-Kit errors instead of passing raw errors to the default handler. |
+| Option                | Type                                | Default | Description                                                                                                                                                                                                                                                                                                             |
+| --------------------- | ----------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `log`                 | `boolean \| ((error, req) => void)` | `false` | When `true`, logs with Nest's `Logger` (context `KitNestJsExceptionFilter`). When a function, uses your custom callback.                                                                                                                                                                                                |
+| `handleUnknownErrors` | `boolean`                           | `false` | When `true`, errors that aren't kit errors are answered in the kit's format: an `HttpException` keeps its status (and its message when 4xx), an error with a 4xx `statusCode` (body parsers) keeps it, anything else becomes a 500 with only the status phrase. When `false`, Nest's own exception filter handles them. |
+
+## Responses
+
+Kit errors are sent as `serializeKitError()` from `http-error-kit` returns them:
+
+- **Status:** the error's status code.
+- **Headers:** headers set on the error with `setHeader()` or `setHeaders()`, such as `WWW-Authenticate`, `Allow` or `Retry-After`.
+- **Content type:** `application/problem+json` for Problem Details, otherwise `application/json`.
+- **Body:** the error's JSON body.
+
+```typescript
+// Default
+throw new NotFoundError("User not found");
+// 404, application/json
+// { "statusCode": 404, "message": "User not found" }
+
+// With KitHttpErrorConfig.useProblemDetails()
+throw new NotFoundError("User not found", { userId: "42" });
+// 404, application/problem+json
+// { "type": "https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.5",
+//   "title": "Not Found", "status": 404, "detail": "User not found", "userId": "42" }
+```
+
+**Errors that aren't kit errors**
+
+| Error                                                            | `handleUnknownErrors: true`                                                     | `handleUnknownErrors: false`        |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------- |
+| `HttpException` 4xx (incl. unknown routes: "Cannot GET /x")      | Kit format, status and message kept                                             | Nest's response                     |
+| `ValidationPipe` errors                                          | Kit format, 400, messages in `details.issues` (Problem Details `invalidParams`) | Nest's response                     |
+| `HttpException` 5xx                                              | Kit format, status kept, message replaced by the status phrase                  | Nest's response                     |
+| Other errors with a 4xx `statusCode` (malformed JSON, too large) | Kit format, status kept                                                         | Nest's response                     |
+| Anything else (`Error`, strings, objects, `null`)                | Kit format, 500, "Internal Server Error"                                        | Nest's 500, "Internal server error" |
+
+Unknown routes reach the filter as Nest's `NotFoundException`, so no extra not-found handler is needed.
 
 ## How It Works
 
--   Inspects the NestJS HTTP adapter type at startup (`app.getHttpAdapter().getType()`).
--   If `express`, configures and mounts `@wthek/express-middleware` with the provided options.
--   If `fastify`, retrieves the underlying Fastify instance and attaches `@wthek/fastify-middleware` with the provided options.
--   Catches errors thrown across routes and middleware, matching `KitHttpError` or `KitGeneralError` instances.
--   Formats the error response with the correct HTTP status code and structured JSON payload.
--   Guards against headers-sent/reply-sent race conditions.
+- `KitNestJsExceptionFilter` extends Nest's `BaseExceptionFilter` and catches every exception (`@Catch()`) in HTTP requests.
+- Kit errors (from either the ES module or the CommonJS build of `http-error-kit`) are sent through the Nest HTTP adapter with their status, headers, content type and body.
+- Errors it doesn't answer, and errors after the response has started, go to `BaseExceptionFilter`, Nest's own handling.
+- Microservice and WebSocket contexts are left to their own exception layers.
 
 ## Why Use `@wthek/nestjs-middleware`?
 
--   **Zero Configuration Adapter Detection** – Works seamlessly regardless of whether you switch between Express and Fastify.
--   **No manual error mapping** – Status codes and payloads are automatically formatted.
--   **Consistent API responses** – Standardized JSON error objects for cleaner client error handling.
--   **Production-safe** – Response-sent guards and structured fallbacks prevent unexpected process crashes.
+- **Works with Nest's exception layer** – Errors from controllers, guards, pipes and interceptors are all covered.
+- **No manual error mapping** – Status codes and headers come from the error class.
+- **Consistent API responses** – Kit errors and, with `handleUnknownErrors`, Nest's own exceptions have the same format.
+- **Express or Fastify** – Switch adapters without changing error handling.
+
+## Migrating from 1.x
+
+- **Kit errors thrown in controllers are now answered.** 1.x registered Express or Fastify error middleware, which errors handled by Nest's exception layer never reach: Nest answered every kit error with 500 "Internal server error". 2.0.0 registers an exception filter.
+- **Headers:** headers set on an error with `setHeader()` are sent.
+- **Content type:** Problem Details responses are sent as `application/problem+json`.
+- **Unknown errors without `handleUnknownErrors`** are handled by Nest's own filter (500 "Internal server error"; `HttpException` keeps its response).
+- **`log: true`** logs with Nest's `Logger` instead of the engine's logger.
+- **No more `FSTWRN004`:** on the Fastify adapter, 1.x replaced Nest's Fastify error handler, which Fastify reported with this warning.
+- **New:** `KitNestJsExceptionFilter`, for `useGlobalFilters` or `APP_FILTER`.
+- **Dependencies:** `@wthek/express-middleware` and `@wthek/fastify-middleware` are no longer dependencies. `@nestjs/core` is now a peer dependency (every Nest app has it). Requires `http-error-kit` 2.x.
 
 ## AI Agent Integration
 
@@ -147,9 +207,10 @@ When building with AI coding assistants (Claude Code, Cursor, GitHub Copilot, An
 
 ```markdown
 ### NestJS Error Handling Rule
+
 - Always throw semantic error classes from `http-error-kit` (e.g., `BadRequestError`, `NotFoundError`, `UnauthorizedError`) in NestJS controllers, services, and guards.
 - In `main.ts`, register `@wthek/nestjs-middleware` right after `NestFactory.create`: `KitNestJsMiddleware(app, { handleUnknownErrors: true })`.
-- Adapters are auto-detected; no manual distinction is needed between Express and Fastify NestJS engines.
+- The filter works with the Express and the Fastify adapter; to register it in a module, provide `KitNestJsExceptionFilter` as `APP_FILTER`.
 ```
 
 ## Explore More WTHek Extensions
@@ -166,11 +227,11 @@ The original author of the project is [Himanshu Bansal][skillnter]
 
 **This is all voluntary work**, so if you want to support my efforts you can
 
--   [Buy Me A Coffee](https://www.buymeacoffee.com/skillnter)
--   [Paypal](https://www.paypal.me/skillnte)
--   [GitHub Sponsor](https://github.com/sponsors/Skillnter)
--   [Patreon](https://www.patreon.com/skillnter)
--   [Open Collective](https://opencollective.com/skillnter)
+- [Buy Me A Coffee](https://www.buymeacoffee.com/skillnter)
+- [Paypal](https://www.paypal.me/skillnte)
+- [GitHub Sponsor](https://github.com/sponsors/Skillnter)
+- [Patreon](https://www.patreon.com/skillnter)
+- [Open Collective](https://opencollective.com/skillnter)
 
 You can also use the following:
 
