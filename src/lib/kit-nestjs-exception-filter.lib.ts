@@ -9,6 +9,7 @@ import { serializeKitError } from "http-error-kit";
 import type { IKitNestJsMiddlewareOptions } from "../interfaces";
 import {
   fromHttpException,
+  isHeadersSent,
   isHttpExceptionLike,
   sendSerializedError,
 } from "../utils";
@@ -90,17 +91,16 @@ export class KitNestJsExceptionFilter extends BaseExceptionFilter {
       this.httpAdapterHost?.httpAdapter) as HttpServer;
     const response: unknown = http.getResponse();
 
-    const out =
-      adapter.isHeadersSent(response) === true
-        ? undefined
-        : handleUnknownErrors
-          ? serializeKitError(
-              isHttpExceptionLike(exception)
-                ? fromHttpException(exception)
-                : exception,
-              { handleUnknownErrors: true },
-            )
-          : serializeKitError(exception);
+    const out = isHeadersSent(adapter, response)
+      ? undefined
+      : handleUnknownErrors
+        ? serializeKitError(
+            isHttpExceptionLike(exception)
+              ? fromHttpException(exception)
+              : exception,
+            { handleUnknownErrors: true },
+          )
+        : serializeKitError(exception);
 
     if (!out) {
       super.catch(exception, host);

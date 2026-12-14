@@ -32,6 +32,7 @@ import {
   KitNestJsMiddleware,
   type IKitNestJsMiddlewareOptions,
 } from "../src";
+import { isHeadersSent } from "../src/utils";
 
 class CreateUserDto {
   @IsString()
@@ -427,6 +428,20 @@ describe("KitNestJsExceptionFilter without a server", () => {
     expect(adapter.end).toHaveBeenCalled();
   });
 
+  it("answers on NestJS 8 adapters, which have no isHeadersSent", () => {
+    const { adapter, host } = httpHost(false);
+    const nest8 = { reply: adapter.reply, setHeader: adapter.setHeader };
+    new KitNestJsExceptionFilter(undefined, nest8 as never).catch(
+      new BadRequestError("Invalid"),
+      host as never,
+    );
+    expect(adapter.reply).toHaveBeenCalledWith(
+      expect.anything(),
+      JSON.stringify({ statusCode: 400, message: "Invalid" }),
+      400,
+    );
+  });
+
   it("treats an HttpException with an odd status as 500", () => {
     const { adapter, host } = httpHost(false);
     new KitNestJsExceptionFilter(
@@ -454,5 +469,23 @@ describe("KitNestJsExceptionFilter without a server", () => {
       JSON.stringify({ statusCode: 499, message: "Client Error" }),
       JSON.stringify({ statusCode: 404, message: "Not Found" }),
     ]);
+  });
+});
+
+describe("isHeadersSent", () => {
+  const nest8 = {} as never;
+
+  it("uses the adapter's own check when it has one", () => {
+    const adapter = { isHeadersSent: jest.fn(() => true) } as never;
+    expect(isHeadersSent(adapter, {})).toBe(true);
+  });
+
+  it.each([
+    ["an Express response that started", { headersSent: true }, true],
+    ["a Fastify reply that was sent", { sent: true }, true],
+    ["a response that hasn't started", { headersSent: false }, false],
+    ["no response", undefined, false],
+  ])("checks %s itself on NestJS 8", (_name, response, expected) => {
+    expect(isHeadersSent(nest8, response)).toBe(expected);
   });
 });
