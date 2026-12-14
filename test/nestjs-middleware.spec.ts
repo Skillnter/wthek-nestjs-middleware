@@ -133,6 +133,8 @@ describe.each(adapters)("NestJS on %s", (name, createAdapter) => {
     KitHttpErrorConfig.resetFormatter();
     jest.restoreAllMocks();
     thrown = () => undefined;
+    // fetch keeps the connection alive; Node 18's close() waits for it.
+    app?.getHttpServer().closeAllConnections?.();
     await app?.close();
   });
 
