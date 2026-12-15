@@ -1,10 +1,4 @@
-/**
- * The part of Nest's `HttpServer` this check uses. `isHeadersSent()` is
- * optional because NestJS 8 adapters don't have it.
- */
-interface IHeadersSentAdapter {
-  isHeadersSent?: (response: unknown) => boolean;
-}
+import type { IHeadersSentAdapter } from "../interfaces";
 
 /**
  * Whether the response has already started, so it can't be replaced. Uses the

@@ -1,13 +1,6 @@
 import { STATUS_CODES } from "node:http";
 import { KitHttpError } from "http-error-kit";
-
-/**
- * The parts of Nest's `HttpException` this package uses.
- */
-interface IHttpExceptionLike extends Error {
-  getStatus: () => number;
-  getResponse: () => string | object;
-}
+import type { IHttpExceptionLike } from "../interfaces";
 
 /**
  * Whether a value is a Nest `HttpException`, recognised by its `getStatus()`
