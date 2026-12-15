@@ -23,6 +23,11 @@ export const isHttpExceptionLike = (
   typeof (error as Partial<IHttpExceptionLike>).getStatus === "function" &&
   typeof (error as Partial<IHttpExceptionLike>).getResponse === "function";
 
+/** Node's status phrases, keyed by code. */
+const phrases = new Map(
+  Object.entries(STATUS_CODES).map(([code, phrase]) => [Number(code), phrase]),
+);
+
 /**
  * The status phrase of a status code, or a generic one for unregistered codes.
  *
@@ -30,7 +35,7 @@ export const isHttpExceptionLike = (
  * @returns {string} The phrase.
  */
 const phraseOf = (status: number): string =>
-  STATUS_CODES[status] ?? (status < 500 ? "Client Error" : "Server Error");
+  phrases.get(status) ?? (status < 500 ? "Client Error" : "Server Error");
 
 /**
  * Turns a Nest `HttpException` into a kit error with the same status (500 if
